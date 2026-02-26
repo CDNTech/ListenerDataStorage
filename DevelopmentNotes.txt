@@ -1,0 +1,21 @@
+2026-02-26
+This program is built to import data from the JSON output of the Posiverse Listener log files and add to or update existing data.
+The new data is obtained via wget calls, currently done as part of a PowerShell script.
+There are 2 wget output files with identical formats:
+ SNX.json
+ POSI.json
+The idea is to have a history of the data retained.
+This way, when the listener logs are rotated / truncated, the history isn't lost and values don't go to zero.
+
+The plan is to do the following:
+ Have a "current" set of data files that are used for the Excel Import.
+ After generation of fresh data via the PowerShell script, this program is run with the update command.
+ For the update command:
+ This program first makes a backup of the data files by copying them.
+ This program then opens the SNX data file and loads it into a map.
+ This program then opens the SNX update file and parses it, updating existing map entries or adding new ones as appropriate.
+ This program then writes out the SNX data file and empties the map.
+ This program then opens the POSI data file and loads it into a map.
+ This program then opens the POSI update file and parses it, updating existing map entries or adding new ones as appropriate.
+ This program then writes out the POSI data file and empties the map.
+ With this strategy, there is no need for an export command.
