@@ -1,26 +1,26 @@
 package main
 
 import (
+	"bufio"
+	"encoding/json"
 	"fmt"
 	"io"
-	"bufio"
 	"log"
 	"os"
-	"encoding/json"
 )
 
 var compileDate = ""
+
 const version = "1.01"
 
-type listenerRecord struct  {
-	Serial string `json:"serial"`
-	LastSeen string `json:"lastSeen"`
-	TimeFromLastSeen string `json:"timeFromLastSeen"`
-	LastSeenSource string `json:"lastSeenSource"`
-	SubscribedToCommandTopic bool `json:"subscribedToCommandTopic"`
-	Online bool `json:"online"`
+type listenerRecord struct {
+	Serial                   string `json:"serial"`
+	LastSeen                 string `json:"lastSeen"`
+	TimeFromLastSeen         string `json:"timeFromLastSeen"`
+	LastSeenSource           string `json:"lastSeenSource"`
+	SubscribedToCommandTopic bool   `json:"subscribedToCommandTopic"`
+	Online                   bool   `json:"online"`
 }
-
 
 // copyFile copies the contents of the file named src to the file named dst.
 func copyFile(src, dst string) error {
@@ -63,7 +63,7 @@ func processJSONStream(src string, mymap map[string]listenerRecord) error {
 	file, err := os.Open(src)
 	// Check for a successful open
 	if err != nil {
-		log.Fatal("Couldn't open file %s for reading, %s",src, err)
+		log.Fatal("Couldn't open file for reading", src, err)
 	}
 
 	// Ensure the file gets closed when done
@@ -79,7 +79,7 @@ func processJSONStream(src string, mymap map[string]listenerRecord) error {
 		file.Close()
 		return err
 	}
-	if d, ok :=t.(json.Delim); !ok || d.String() != "[" {
+	if d, ok := t.(json.Delim); !ok || d.String() != "[" {
 		fmt.Println("Assuming NDJSON format or single object")
 	}
 
@@ -112,7 +112,7 @@ func writeLog(dst string, mymap map[string]listenerRecord) { // Note that maps p
 	file, err := os.Create(dst)
 	// Check for a successful open
 	if err != nil {
-		log.Fatal("Couldn't open file %s for writing, %s",dst, err)
+		log.Fatal("Couldn't open file for writing", dst, err)
 	}
 
 	// Ensure the file gets closed when done
@@ -122,85 +122,99 @@ func writeLog(dst string, mymap map[string]listenerRecord) { // Note that maps p
 	writer := bufio.NewWriter(file)
 	counter := 0
 	// Write the beginning of the array
-	writer.WriteString("[")
+	_, err = writer.WriteString("[")
 	if err != nil {
-			log.Fatal("Couldn't write beginning of JSON array, %s", err)
-		}
+		log.Fatal("Couldn't write beginning of JSON array", err)
+	}
 	for _, line := range mymap {
 		counter++
 		jsonLine, err := json.Marshal(line)
 		if err != nil {
-			log.Fatal("Couldn't convert map entry to JSON: %s", err)
+			log.Fatal("Couldn't convert map entry to JSON", err)
 		}
 		if counter != len(mymap) {
 			jsonLine = append(jsonLine, byte(','))
 		}
 		_, err = writer.WriteString(string(jsonLine))
 		if err != nil {
-			log.Fatal("Couldn't write JSON line, %s", err)
+			log.Fatal("Couldn't write JSON line", err)
 		}
 	}
-	writer.WriteString("]")
+	_, err = writer.WriteString("]")
 	if err != nil {
-		log.Fatal("Couldn't write end of JSON array, %s", err)
+		log.Fatal("Couldn't write end of JSON array", err)
 	}
 
 	// Flush the file data to disk
 	err = writer.Flush()
 	if err != nil {
-		log.Fatal("Couldn't flush file %s with err %s", dst, err)
+		log.Fatal("Couldn't flush file with err", dst, err)
 	}
 	// Flush file metadata to disk (optional, but good practice for data integrity)
 	err = file.Sync()
 	if err != nil {
-		log.Fatal("Couldn't sync file %s with err %s", dst, err)
+		log.Fatal("Couldn't sync file with err", dst, err)
 	}
 	// Force it just to be sure
 	file.Close()
 
-	fmt.Printf("Wrote %d records to the file %s ok\n",counter, dst)
+	fmt.Printf("Wrote %d records to the file %s ok\n", counter, dst)
 }
 
 func main() {
 	fmt.Printf("Starting importPosiverseListenerData, version %s compiled on %s\n", version, compileDate)
 
-	// Make copies of data files
+	// Make copies of existing SNX data files
 	snxsrc := "SNX.json"
 	snxdst := "SNXold.json"
-
 	err := copyFile(snxsrc, snxdst)
 	if err != nil {
 		log.Fatalf("Error copying file %s: %v", snxsrc, err)
 	}
 	fmt.Printf("File '%s' copied successfully to '%s'.\n", snxsrc, snxdst)
 
+	// Make copies of existing Posiverse data files
 	posisrc := "POSI.json"
 	posidst := "POSIold.json"
-
 	err = copyFile(posisrc, posidst)
 	if err != nil {
 		log.Fatalf("Error copying file %s: %v", posisrc, err)
 	}
 	fmt.Printf("File '%s' copied successfully to '%s'.\n", posisrc, posidst)
 
-	// Load SNX file to map of struct
+	// Do the SNX collection
 	snxm := make(map[string]listenerRecord)
+	// Load existing SNX file to map of struct
+	err = processJSONStream(snxsrc, snxm)
+	if err != nil {
+		log.Fatal("Error parsing JSON Stream for SNX Original", err)
+	}
+	fmt.Printf("The SNX map now contains %d items\n", len(snxm))
 	// Load SNX update file - parse line-by-line to struct, check if exists, update if so, append if not
 	snxnewsrc := "SNXNew.json"
 	err = processJSONStream(snxnewsrc, snxm)
 	if err != nil {
-		log.Fatal("Error parsing JSON Stream: %s", err)
+		log.Fatal("Error parsing JSON Stream for SNX update", err)
 	}
-	fmt.Printf("The map now contains %d items\n", len(snxm))
+	fmt.Printf("The SNX map now contains %d items\n", len(snxm))
 	// Write out SNX data file.
 	writeLog(snxsrc, snxm)
 
 	// Load POSI file to map of struct
 	posim := make(map[string]listenerRecord)
+	// Load existing Posiverse file to map of struct
+	err = processJSONStream(posisrc, posim)
+	if err != nil {
+		log.Fatal("Error parsing JSON Stream for Posiverse Original", err)
+	}
+	fmt.Printf("The Posiverse map now contains %d items\n", len(posim))
 	// Load POSI update file - parse line-by-line to struct, check if exists, update if so, append if not
 	posinewsrc := "POSINew.json"
-	processJSONStream(posinewsrc, posim)
-	fmt.Printf("The map now contains %d items\n", len(posim))
+	err = processJSONStream(posinewsrc, posim)
+	if err != nil {
+		log.Fatal("Error parsing JSON Stream for Posiverse update", err)
+	}
+	fmt.Printf("The Posiverse map now contains %d items\n", len(posim))
 	// Write out POSI data file.
 	writeLog(posisrc, posim)
 	fmt.Printf("Done updating the data files")
